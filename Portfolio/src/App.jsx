@@ -1,6 +1,12 @@
-import React, { useState } from 'react'
+import React, { useEffect, useMemo, useState } from 'react'
 import arpitPhoto from './assets/arpit-rai.jpg'
 import Chatbot from './Chatbot'
+import AdminPanel from './components/AdminPanel'
+import {
+  DEFAULT_FEATURED_PROJECTS,
+  DEFAULT_SELECTED_PROJECTS,
+} from './data/defaultProjects'
+import { subscribeToPortfolioProjects } from './services/projectsService'
 import './App.css'
 
 const work = [
@@ -21,62 +27,62 @@ const work = [
 ],
 ]
 
-const featuredProjects = [
-  {
-    number: '01',
-    title: 'Gym Management Platform',
-    badge: 'MERN Stack · Live ERP',
-    description:
-      'A comprehensive multi-tenant gym & fitness center management system featuring member registration, membership tracking, automated renewals, payment processing, and attendance operations.',
-    features: [
-      'Member registration, profiles & workout plan management',
-      'Membership plan tracking, automated expiry & renewals',
-      'Payment processing, fee records & revenue summaries',
-      'Attendance tracking & administrative operation controls',
-    ],
-    tech: 'React.js · Node.js · Express.js · MongoDB',
-    type: 'gym',
-    liveUrl: 'https://gym-management-platform.onrender.com',
-    codeUrl: 'https://github.com/arpitrai38/gms-frontened',
-  },
-  {
-    number: '02',
-    title: 'GRS – Grievance Redressal System',
-    badge: 'MERN Stack · Live Portal',
-    description:
-      'A structured digital system for submitting, tracking, and resolving grievances with role-based authentication, category routing, and admin resolution workflows.',
-    features: [
-      'Secure user registration, authentication & role access',
-      'Online grievance filing with categorized complaint routing',
-      'Real-time complaint status tracking (In Review, Resolved)',
-      'Admin dashboard with organized grievance records & analytics',
-    ],
-    tech: 'React.js · Node.js · Express.js · MongoDB',
-    type: 'grievance',
-    liveUrl: 'https://grs-mern-client.onrender.com',
-    codeUrl: 'https://github.com/arpitrai38/MERN-GRS',
-  },
-  {
-    number: '03',
-    title: 'College ERP System',
-    badge: 'Enterprise Architecture',
-    description:
-      'A centralized enterprise web platform engineered to manage academic and administrative activities, student records, fee reconciliation, and departmental data.',
-    features: [
-      'Student and faculty management',
-      'Course and attendance management',
-      'Fees, results and academic records',
-      'Role-based access and centralized data management',
-    ],
-    tech: 'React.js · Node.js · Express.js · Database Systems',
-    type: 'erp',
-    liveUrl: null,
-    codeUrl: 'https://github.com/arpitrai38',
-  },
-]
+function renderHeadlineLines(text) {
+  const lines = String(text || '').split('\n')
+  return lines.map((line, idx) => (
+    <React.Fragment key={`${line}-${idx}`}>
+      {line}
+      {idx < lines.length - 1 && <br />}
+    </React.Fragment>
+  ))
+}
 
 function App() {
   const [isNavOpen, setIsNavOpen] = useState(false)
+  const [selectedProjects, setSelectedProjects] = useState(DEFAULT_SELECTED_PROJECTS)
+  const [featuredProjects, setFeaturedProjects] = useState(DEFAULT_FEATURED_PROJECTS)
+  const [isUsingDefaults, setIsUsingDefaults] = useState(true)
+  const [dataError, setDataError] = useState('')
+  const [isAdminOpen, setIsAdminOpen] = useState(() => {
+    if (typeof window === 'undefined') return false
+    const params = new URLSearchParams(window.location.search)
+    return params.get('admin') === '1' || window.location.hash === '#admin'
+  })
+
+  useEffect(() => {
+    const unsubscribe = subscribeToPortfolioProjects(
+      ({ selected, featured, isUsingDefaults: usingDefaults }) => {
+        setSelectedProjects(selected)
+        setFeaturedProjects(featured)
+        setIsUsingDefaults(usingDefaults)
+        setDataError('')
+      },
+      (err) => {
+        setDataError(err?.message || 'Unable to sync projects from Firebase.')
+      },
+    )
+    return unsubscribe
+  }, [])
+
+  useEffect(() => {
+    const handleKeyDown = (event) => {
+      if (event.ctrlKey && event.shiftKey && event.key.toLowerCase() === 'a') {
+        event.preventDefault()
+        setIsAdminOpen((prev) => !prev)
+      } else if (event.key === 'Escape') {
+        setIsAdminOpen(false)
+      }
+    }
+    window.addEventListener('keydown', handleKeyDown)
+    return () => window.removeEventListener('keydown', handleKeyDown)
+  }, [])
+
+  const uniqueProjectCount = useMemo(() => {
+    const titles = [...selectedProjects, ...featuredProjects]
+      .map((item) => String(item.title || '').trim().toLowerCase())
+      .filter(Boolean)
+    return Math.max(5, new Set(titles).size)
+  }, [selectedProjects, featuredProjects])
 
   return (
     <div className="page dark">
@@ -279,7 +285,7 @@ function App() {
 
         <div className="stats">
           <div>
-            <strong>5<span>+</span></strong>
+            <strong>{uniqueProjectCount}<span>+</span></strong>
             <p>
               Featured
               <br />
@@ -365,180 +371,81 @@ function App() {
         </div>
 
         <div className="project-grid">
+          {selectedProjects.map((project) => {
+            const primaryUrl = project.liveUrl || project.codeUrl || '#contact'
+            const isExternal = Boolean(project.liveUrl || project.codeUrl)
 
-          <article className="project-card p-one">
-            <a
-              href="https://arpitrai38.github.io/iCoder/"
-              target="_blank"
-              rel="noopener noreferrer"
-              className="mock-link"
-              title="Open iCoder live website"
-            >
-              <div className="project-mock">
-                <span>ICODER · BLOG</span>
-
-                <b>
-                  Code. Learn.
-                  <br />
-                  Tech Articles & Blog.
-                </b>
-
-                <i></i>
-                <i></i>
-                <i></i>
-              </div>
-            </a>
-
-            <h3>
-              <a
-                href="https://arpitrai38.github.io/iCoder/"
-                target="_blank"
-                rel="noopener noreferrer"
-                className="project-title-link"
-                title="Open iCoder live website"
+            return (
+              <article
+                className={`project-card ${project.theme || 'p-one'}`}
+                key={project.id || project.title}
               >
-                iCoder – Tech Blogging Website <span className="title-arrow">↗</span>
-              </a>
-            </h3>
-            <p>HTML · CSS · Bootstrap</p>
+                <a
+                  href={primaryUrl}
+                  target={isExternal ? '_blank' : undefined}
+                  rel={isExternal ? 'noopener noreferrer' : undefined}
+                  className="mock-link"
+                  title={`Open ${project.title}`}
+                >
+                  <div className="project-mock">
+                    <span>{project.mockTag || 'PROJECT'}</span>
 
-            <div className="card-actions">
-              <a
-                href="https://arpitrai38.github.io/iCoder/"
-                target="_blank"
-                rel="noopener noreferrer"
-                className="card-live-btn"
-                title="Open iCoder live demo"
-              >
-                <i className="live-indicator"></i> Live Demo ↗
-              </a>
-              <a
-                href="https://github.com/arpitrai38/iCoder"
-                target="_blank"
-                rel="noopener noreferrer"
-                className="card-code-btn"
-                title="View iCoder source code on GitHub"
-              >
-                Code ↗
-              </a>
-            </div>
-          </article>
+                    <b>{renderHeadlineLines(project.mockHeadline || project.title)}</b>
 
-          <article className="project-card p-two">
-            <a
-              href="https://gym-management-platform.onrender.com"
-              target="_blank"
-              rel="noopener noreferrer"
-              className="mock-link"
-              title="Open Gym Management Platform live demo"
-            >
-              <div className="project-mock">
-                <span>GYM PLATFORM</span>
+                    <i></i>
+                    <i></i>
+                    <i></i>
+                  </div>
+                </a>
 
-                <b>
-                  Train. Manage.
-                  <br />
-                  Track & Renew.
-                </b>
+                <h3>
+                  <a
+                    href={primaryUrl}
+                    target={isExternal ? '_blank' : undefined}
+                    rel={isExternal ? 'noopener noreferrer' : undefined}
+                    className="project-title-link"
+                    title={`Open ${project.title}`}
+                  >
+                    {project.title} <span className="title-arrow">↗</span>
+                  </a>
+                </h3>
+                <p>{project.tech}</p>
 
-                <i></i>
-                <i></i>
-              </div>
-            </a>
-
-            <h3>
-              <a
-                href="https://gym-management-platform.onrender.com"
-                target="_blank"
-                rel="noopener noreferrer"
-                className="project-title-link"
-                title="Open Gym Management Platform live demo"
-              >
-                Gym Management Platform <span className="title-arrow">↗</span>
-              </a>
-            </h3>
-            <p>MERN Stack · Full Stack ERP</p>
-
-            <div className="card-actions">
-              <a
-                href="https://gym-management-platform.onrender.com"
-                target="_blank"
-                rel="noopener noreferrer"
-                className="card-live-btn"
-                title="Open Gym Management live demo"
-              >
-                <i className="live-indicator"></i> Live Demo ↗
-              </a>
-              <a
-                href="https://github.com/arpitrai38/gms-frontened"
-                target="_blank"
-                rel="noopener noreferrer"
-                className="card-code-btn"
-                title="View Gym Management source code on GitHub"
-              >
-                Code ↗
-              </a>
-            </div>
-          </article>
-
-          <article className="project-card p-three">
-            <a
-              href="https://arpitrai38.github.io/Email-Validation/"
-              target="_blank"
-              rel="noopener noreferrer"
-              className="mock-link"
-              title="Open Email Validation Tool live demo"
-            >
-              <div className="project-mock">
-                <span>EMAIL CHECK</span>
-
-                <b>
-                  Validate.
-                  <br />
-                  Verify & Clean.
-                </b>
-
-                <i></i>
-                <i></i>
-                <i></i>
-              </div>
-            </a>
-
-            <h3>
-              <a
-                href="https://arpitrai38.github.io/Email-Validation/"
-                target="_blank"
-                rel="noopener noreferrer"
-                className="project-title-link"
-                title="Open Email Validation Tool live demo"
-              >
-                Email Validation Tool <span className="title-arrow">↗</span>
-              </a>
-            </h3>
-            <p>HTML · CSS · JavaScript</p>
-
-            <div className="card-actions">
-              <a
-                href="https://arpitrai38.github.io/Email-Validation/"
-                target="_blank"
-                rel="noopener noreferrer"
-                className="card-live-btn"
-                title="Open Email Validation live demo"
-              >
-                <i className="live-indicator"></i> Live Demo ↗
-              </a>
-              <a
-                href="https://github.com/arpitrai38/Email-Validation"
-                target="_blank"
-                rel="noopener noreferrer"
-                className="card-code-btn"
-                title="View Email Validation source code on GitHub"
-              >
-                Code ↗
-              </a>
-            </div>
-          </article>
-
+                <div className="card-actions">
+                  {project.liveUrl ? (
+                    <a
+                      href={project.liveUrl}
+                      target="_blank"
+                      rel="noopener noreferrer"
+                      className="card-live-btn"
+                      title={`Open ${project.title} live demo`}
+                    >
+                      <i className="live-indicator"></i> Live Demo ↗
+                    </a>
+                  ) : (
+                    <a
+                      href="#contact"
+                      className="card-live-btn"
+                      title={`Request demo for ${project.title}`}
+                    >
+                      Request Demo ↗
+                    </a>
+                  )}
+                  {project.codeUrl && (
+                    <a
+                      href={project.codeUrl}
+                      target="_blank"
+                      rel="noopener noreferrer"
+                      className="card-code-btn"
+                      title={`View ${project.title} source code on GitHub`}
+                    >
+                      Code ↗
+                    </a>
+                  )}
+                </div>
+              </article>
+            )
+          })}
         </div>
       </section>
 
@@ -555,178 +462,212 @@ function App() {
 
         <div className="featured-grid">
 
-          {featuredProjects.map((project) => (
-            <article
-              className={`featured-card ${project.type}`}
-              key={project.number}
-            >
-              <div className="featured-visual">
+          {featuredProjects.map((project, index) => {
+            const displayNumber = project.number || String(index + 1).padStart(2, '0')
+            const cardType = project.type || 'custom'
+            const themeClass = cardType === 'custom' ? (project.theme || 'theme-ocean') : ''
 
-                {project.type === 'gym' && (
-                  <>
-                    <div className="visual-top">
-                      <span>GYM / PLATFORM ERP</span>
-                      {project.liveUrl && (
-                        <span className="live-pill">
-                          <i className="pulse-dot"></i> Live Demo
-                        </span>
-                      )}
-                    </div>
-
-                    <div className="gym-badge">
-                      <div className="gym-icon">🏋️</div>
-                      <div>
-                        <b>Member Portal & ERP</b>
-                        <small>Active Memberships · Live Tracking</small>
+            return (
+              <article
+                className={`featured-card ${cardType} ${themeClass}`.trim()}
+                key={project.id || `${displayNumber}-${project.title}`}
+              >
+                <div className="featured-visual">
+                  {cardType === 'gym' && (
+                    <>
+                      <div className="visual-top">
+                        <span>{project.visualTag || 'GYM / PLATFORM ERP'}</span>
+                        {project.liveUrl && (
+                          <span className="live-pill">
+                            <i className="pulse-dot"></i> Live Demo
+                          </span>
+                        )}
                       </div>
-                    </div>
 
-                    <div className="gym-stats-row">
-                      <small>Cardio & Strength</small>
-                      <small>Auto-Renew</small>
-                      <small>Fee Billing</small>
-                    </div>
-                  </>
-                )}
+                      <div className="gym-badge">
+                        <div className="gym-icon">🏋️</div>
+                        <div>
+                          <b>{project.visualTitle || 'Member Portal & ERP'}</b>
+                          <small>{project.visualSubtitle || 'Active Memberships · Live Tracking'}</small>
+                        </div>
+                      </div>
 
-                {project.type === 'grievance' && (
-                  <>
-                    <div className="visual-top">
-                      <span>GRS / GRIEVANCE PORTAL</span>
-                      {project.liveUrl && (
-                        <span className="live-pill">
-                          <i className="pulse-dot"></i> Live Demo
-                        </span>
+                      <div className="gym-stats-row">
+                        {(project.visualChips?.length ? project.visualChips : ['Cardio & Strength', 'Auto-Renew', 'Fee Billing']).map((chip) => (
+                          <small key={chip}>{chip}</small>
+                        ))}
+                      </div>
+                    </>
+                  )}
+
+                  {cardType === 'grievance' && (
+                    <>
+                      <div className="visual-top">
+                        <span>{project.visualTag || 'GRS / GRIEVANCE PORTAL'}</span>
+                        {project.liveUrl && (
+                          <span className="live-pill">
+                            <i className="pulse-dot"></i> Live Demo
+                          </span>
+                        )}
+                      </div>
+
+                      <div className="complaint-row">
+                        <i></i>
+                        <b>{project.visualTitle || 'Submit & Track Grievance'}</b>
+                      </div>
+
+                      <div className="status-row">
+                        {(project.visualChips?.length ? project.visualChips : ['In review', 'Resolved', 'Role Access']).map((chip) => (
+                          <small key={chip}>{chip}</small>
+                        ))}
+                      </div>
+                    </>
+                  )}
+
+                  {cardType === 'erp' && (
+                    <>
+                      <div className="visual-top">
+                        <span>{project.visualTag || 'COLLEGE / ERP SYSTEM'}</span>
+                        <span className="erp-pill">Enterprise</span>
+                      </div>
+
+                      <div className="erp-side">
+                        <b>{project.visualTitle || 'ERP'}</b>
+                        <small>{project.visualSubtitle || 'Management System'}</small>
+                      </div>
+
+                      <div className="erp-table">
+                        <i></i>
+                        <i></i>
+                        <i></i>
+                        <i></i>
+                      </div>
+                    </>
+                  )}
+
+                  {cardType !== 'gym' && cardType !== 'grievance' && cardType !== 'erp' && (
+                    <>
+                      <div className="visual-top">
+                        <span>{project.visualTag || 'FEATURED / PROJECT'}</span>
+                        {project.liveUrl ? (
+                          <span className="live-pill">
+                            <i className="pulse-dot"></i> Live Demo
+                          </span>
+                        ) : (
+                          <span className="erp-pill">Project</span>
+                        )}
+                      </div>
+
+                      <div className="custom-banner-card">
+                        <b>{project.visualTitle || project.title}</b>
+                        <small>{project.visualSubtitle || project.badge || project.tech}</small>
+                      </div>
+
+                      {project.visualChips?.length > 0 && (
+                        <div className="custom-banner-chips">
+                          {project.visualChips.map((chip) => (
+                            <small key={chip}>{chip}</small>
+                          ))}
+                        </div>
                       )}
-                    </div>
+                    </>
+                  )}
+                </div>
 
-                    <div className="complaint-row">
-                      <i></i>
-                      <b>Submit & Track Grievance</b>
-                    </div>
+                <div className="featured-content">
+                  <div className="project-header-row">
+                    <p className="project-number">
+                      PROJECT {displayNumber}
+                    </p>
+                    {project.badge && (
+                      <span className="project-badge">{project.badge}</span>
+                    )}
+                  </div>
 
-                    <div className="status-row">
-                      <small>In review</small>
-                      <small>Resolved</small>
-                      <small>Role Access</small>
-                    </div>
-                  </>
-                )}
+                  <h3>
+                    {project.liveUrl ? (
+                      <a
+                        href={project.liveUrl}
+                        target="_blank"
+                        rel="noopener noreferrer"
+                        className="project-title-link"
+                        title={`Open ${project.title} live demo in a new tab`}
+                      >
+                        {project.title} <span className="title-arrow">↗</span>
+                      </a>
+                    ) : (
+                      project.title
+                    )}
+                  </h3>
 
-                {project.type === 'erp' && (
-                  <>
-                    <div className="visual-top">
-                      <span>COLLEGE / ERP SYSTEM</span>
-                      <span className="erp-pill">Enterprise</span>
-                    </div>
+                  <p>{project.description}</p>
 
-                    <div className="erp-side">
-                      <b>ERP</b>
-                      <small>Management System</small>
-                    </div>
+                  {Array.isArray(project.features) && project.features.length > 0 && (
+                    <ul>
+                      {project.features.map((feature) => (
+                        <li key={feature}>{feature}</li>
+                      ))}
+                    </ul>
+                  )}
 
-                    <div className="erp-table">
-                      <i></i>
-                      <i></i>
-                      <i></i>
-                      <i></i>
-                    </div>
-                  </>
-                )}
-
-              </div>
-
-              <div className="featured-content">
-                <div className="project-header-row">
-                  <p className="project-number">
-                    PROJECT {project.number}
+                  <p className="stack">
+                    <b>TECHNOLOGIES</b> {project.tech}
                   </p>
-                  {project.badge && (
-                    <span className="project-badge">{project.badge}</span>
-                  )}
+
+                  <div className="project-actions">
+                    {project.liveUrl ? (
+                      <a
+                        href={project.liveUrl}
+                        target="_blank"
+                        rel="noopener noreferrer"
+                        className="action-live-btn"
+                        id={`live-demo-${displayNumber}`}
+                        title={`Open ${project.title} live demo in a new tab`}
+                      >
+                        <i className="live-indicator"></i>
+                        Live Demo ↗
+                      </a>
+                    ) : (
+                      <a
+                        href="#contact"
+                        className="action-contact-btn"
+                        id={`contact-demo-${displayNumber}`}
+                      >
+                        Request Demo ↗
+                      </a>
+                    )}
+
+                    {project.liveUrl ? (
+                      <a
+                        href={project.liveUrl}
+                        target="_blank"
+                        rel="noopener noreferrer"
+                        className="action-sub-btn"
+                      >
+                        View Live App
+                      </a>
+                    ) : (
+                      <a href="#contact" className="action-sub-btn">
+                        View Details
+                      </a>
+                    )}
+
+                    {project.codeUrl && (
+                      <a
+                        href={project.codeUrl}
+                        target="_blank"
+                        rel="noopener noreferrer"
+                        className="action-sub-btn"
+                        title={`View ${project.title} source code on GitHub`}
+                      >
+                        View Code ↗
+                      </a>
+                    )}
+                  </div>
                 </div>
-
-                <h3>
-                  {project.liveUrl ? (
-                    <a
-                      href={project.liveUrl}
-                      target="_blank"
-                      rel="noopener noreferrer"
-                      className="project-title-link"
-                      title={`Open ${project.title} live demo in a new tab`}
-                    >
-                      {project.title} <span className="title-arrow">↗</span>
-                    </a>
-                  ) : (
-                    project.title
-                  )}
-                </h3>
-
-                <p>{project.description}</p>
-
-                <ul>
-                  {project.features.map((feature) => (
-                    <li key={feature}>{feature}</li>
-                  ))}
-                </ul>
-
-                <p className="stack">
-                  <b>TECHNOLOGIES</b> {project.tech}
-                </p>
-
-                <div className="project-actions">
-                  {project.liveUrl ? (
-                    <a
-                      href={project.liveUrl}
-                      target="_blank"
-                      rel="noopener noreferrer"
-                      className="action-live-btn"
-                      id={`live-demo-${project.number}`}
-                      title={`Open ${project.title} live demo in a new tab`}
-                    >
-                      <i className="live-indicator"></i>
-                      Live Demo ↗
-                    </a>
-                  ) : (
-                    <a
-                      href="#contact"
-                      className="action-contact-btn"
-                      id={`contact-demo-${project.number}`}
-                    >
-                      Request Demo ↗
-                    </a>
-                  )}
-
-                  {project.liveUrl ? (
-                    <a
-                      href={project.liveUrl}
-                      target="_blank"
-                      rel="noopener noreferrer"
-                      className="action-sub-btn"
-                    >
-                      View Live App
-                    </a>
-                  ) : (
-                    <a href="#contact" className="action-sub-btn">
-                      View Details
-                    </a>
-                  )}
-
-                  {project.codeUrl && (
-                    <a
-                      href={project.codeUrl}
-                      target="_blank"
-                      rel="noopener noreferrer"
-                      className="action-sub-btn"
-                      title={`View ${project.title} source code on GitHub`}
-                    >
-                      View Code ↗
-                    </a>
-                  )}
-                </div>
-              </div>
-            </article>
-          ))}
+              </article>
+            )
+          })}
 
         </div>
       </section>
@@ -786,11 +727,29 @@ function App() {
       <div>
         <span>© 2026 ARPIT RAI</span>
         <span>FREELANCE WEB DEVELOPER · INDIA</span>
-        <a href="#home">Back to top ↑</a>
+        <div className="footer-bottom-links">
+          <button
+            type="button"
+            className="footer-admin-btn"
+            onClick={() => setIsAdminOpen(true)}
+            title="Manage portfolio projects (Ctrl + Shift + A)"
+          >
+            Admin
+          </button>
+          <a href="#home">Back to top ↑</a>
+        </div>
       </div>
     </footer>
 
     <Chatbot />
+    <AdminPanel
+      isOpen={isAdminOpen}
+      onClose={() => setIsAdminOpen(false)}
+      selectedProjects={selectedProjects}
+      featuredProjects={featuredProjects}
+      isUsingDefaults={isUsingDefaults}
+      dataError={dataError}
+    />
   </div>
 </div>
 

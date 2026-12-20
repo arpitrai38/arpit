@@ -620,3 +620,98 @@ footer{position:relative;padding:72px 55px 22px;background:linear-gradient(135de
     color: #ffffff !important;
   }
 }
+
+/* Additional Card Color Themes & Dynamic Featured Banner */
+.p-four .project-mock {
+  background: linear-gradient(135deg, #06282a, #0e6f68 55%, #20e7a1) !important;
+}
+.p-five .project-mock {
+  background: linear-gradient(135deg, #1b1140, #5528b8 55%, #d946ef) !important;
+}
+
+.visual-top > span:first-child {
+  font: 10px 'DM Mono', monospace;
+  letter-spacing: 1px;
+  opacity: 0.9;
+}
+
+.featured-card.theme-ocean .featured-visual {
+  background: linear-gradient(135deg, #162e4d, #1f6fc2 60%, #00b8ff) !important;
+}
+.featured-card.theme-sunset .featured-visual {
+  background: linear-gradient(135deg, #071324 0%, #0d274f 48%, #ff5238 100%) !important;
+}
+.featured-card.theme-violet .featured-visual {
+  background: linear-gradient(135deg, #27225a, #5c4bc4 58%, #9b6dff) !important;
+}
+.featured-card.theme-emerald .featured-visual {
+  background: linear-gradient(135deg, #06282c, #0f6b64 55%, #16c98d) !important;
+}
+
+.custom-banner-card {
+  position: absolute;
+  top: 56px;
+  left: 22px;
+  right: 22px;
+  padding: 13px 15px;
+  border-radius: 10px;
+  background: linear-gradient(145deg, rgba(11, 29, 57, 0.94), rgba(19, 44, 82, 0.92));
+  border: 1px solid rgba(112, 198, 255, 0.35);
+  color: #f1f7ff;
+  box-shadow: 0 12px 26px rgba(0, 0, 0, 0.42);
+  z-index: 3;
+}
+.custom-banner-card b {
+  display: block;
+  font-size: 14px;
+  line-height: 1.25;
+  letter-spacing: -0.2px;
+}
+.custom-banner-card small {
+  display: block;
+  margin-top: 4px;
+  font: 9px 'DM Mono', monospace;
+  color: #a9cbe9;
+}
+
+.custom-banner-chips {
+  position: absolute;
+  left: 22px;
+  right: 22px;
+  bottom: 18px;
+  display: flex;
+  gap: 6px;
+  flex-wrap: wrap;
+  z-index: 3;
+}
+.custom-banner-chips small {
+  padding: 5px 8px;
+  border-radius: 5px;
+  background: rgba(255, 255, 255, 0.18);
+  border: 1px solid rgba(255, 255, 255, 0.22);
+  backdrop-filter: blur(8px);
+  font: 9px 'DM Mono', monospace;
+  color: #ffffff;
+}
+
+.footer-bottom-links {
+  display: flex;
+  align-items: center;
+  gap: 16px;
+}
+
+.footer-admin-btn {
+  border: 1px solid rgba(168, 223, 255, 0.35);
+  background: rgba(9, 27, 54, 0.55);
+  color: #c8e7ff;
+  border-radius: 999px;
+  padding: 4px 10px;
+  font: 9px 'DM Mono', monospace;
+  cursor: pointer;
+  transition: all 0.2s ease;
+}
+.footer-admin-btn:hover {
+  border-color: #38bdf8;
+  background: rgba(20, 56, 108, 0.85);
+  color: #ffffff;
+}

@@ -1,0 +1,226 @@
+rules_version = '2';
+
+// ===============================================================
+// Assumed Data Model
+// ===============================================================
+//
+// This security rules file assumes the following data structures:
+//
+// Collection: projects
+// Document ID: auto-generated Firestore ID
+// Description: Publicly readable portfolio showcase projects (no PII).
+// Common Fields:
+//   - section: string (required, 'selected' or 'featured')
+//   - order: number (required, 1 <= order <= 1000)
+//   - title: string (required, 1..150 chars)
+//   - tech: string (required, 1..250 chars)
+//   - liveUrl: null or string (required key, null or http(s):// URL <= 500 chars)
+//   - codeUrl: null or string (required key, null or http(s):// URL <= 500 chars)
+//   - createdAt: timestamp (required on create, immutable on update; omitted allowed only on legacy docs)
+//   - updatedAt: timestamp (required on create & update)
+//
+// Additional Fields when section == 'selected':
+//   - mockTag: string (required, 0..60 chars)
+//   - mockHeadline: string (required, 0..120 chars)
+//   - theme: string (required, 1..30 chars)
+//
+// Additional Fields when section == 'featured':
+//   - number: string (required, 1..10 chars)
+//   - badge: string (required, 0..80 chars)
+//   - description: string (required, 1..1200 chars)
+//   - features: list (required, <= 15 items)
+//   - type: string (required, 1..30 chars)
+//   - theme: string (required, 1..30 chars)
+//   - visualTag: string (required, 0..60 chars)
+//   - visualTitle: string (required, 0..150 chars)
+//   - visualSubtitle: string (required, 0..200 chars)
+//   - visualChips: list (required, <= 6 items)
+//
+// Collection: portfolioMeta
+// Document ID: 'config' only
+// Description: Singleton metadata doc tracking initial default-project seeding (no PII).
+// Fields:
+//   - initialized: bool (required)
+//   - updatedAt: timestamp (required)
+//
+// ===============================================================
+
+service cloud.firestore {
+  match /databases/{database}/documents {
+
+    // ===============================================================
+    // Helper Functions
+    // ===============================================================
+
+    // Check if the request comes from an authenticated Firebase Auth user
+    function isAuthenticated() {
+      return request.auth != null;
+    }
+
+    // Check if the caller is the portfolio owner admin.
+    // Requires an authenticated Firebase Auth user whose token email matches
+    // the owner email (case-insensitive). Note: email_verified is intentionally
+    // not required so a Console-created Email/Password admin account is not
+    // locked out before verification; ensure open sign-up stays disabled.
+    function isAdmin() {
+      return request.auth != null &&
+        ('email' in request.auth.token) &&
+        request.auth.token.email is string &&
+        request.auth.token.email.lower() == 'sadhanamarendra12@gmail.com';
+    }
+
+    // Validate required fields exist in incoming document state
+    function hasRequiredFields(fields) {
+      return request.resource.data.keys().hasAll(fields);
+    }
+
+    // Validate incoming document contains only allowed fields (prevents schema pollution)
+    function hasOnlyAllowedFields(fields) {
+      return request.resource.data.keys().hasOnly(fields);
+    }
+
+    // Validate string type and length bounds
+    function validStringLength(field, minLen, maxLen) {
+      return field in request.resource.data &&
+        request.resource.data[field] is string &&
+        request.resource.data[field].size() >= minLen &&
+        request.resource.data[field].size() <= maxLen;
+    }
+
+    // Validate HTTP/HTTPS URL format and length (blocks javascript:/data: XSS URLs)
+    function isValidUrl(url) {
+      return url is string &&
+        url.size() <= 500 &&
+        (url.matches('^https://.*') || url.matches('^http://.*'));
+    }
+
+    // Validate optional URL field (null or valid HTTP/HTTPS URL <= 500 chars)
+    function isValidOptionalUrl(url) {
+      return url == null || isValidUrl(url);
+    }
+
+    // Validate 'features' list (bounded to <= 15 items)
+    function isValidFeaturesList(list) {
+      return list is list && list.size() <= 15;
+    }
+
+    // Validate 'visualChips' list (bounded to <= 6 items)
+    function isValidChipsList(list) {
+      return list is list && list.size() <= 6;
+    }
+
+    // Protect createdAt against tampering/removal on update while allowing legacy docs
+    // that were originally created without a createdAt field.
+    function isCreatedAtImmutableOnUpdate() {
+      return ('createdAt' in resource.data)
+        ? ('createdAt' in request.resource.data &&
+           request.resource.data.createdAt == resource.data.createdAt)
+        : true;
+    }
+
+    // ===============================================================
+    // Domain Validators (Called in BOTH create and update)
+    // ===============================================================
+
+    function isValidSelectedProject(data) {
+      return hasOnlyAllowedFields([
+          'section', 'order', 'title', 'tech', 'mockTag', 'mockHeadline',
+          'theme', 'liveUrl', 'codeUrl', 'createdAt', 'updatedAt'
+        ]) &&
+        hasRequiredFields([
+          'section', 'order', 'title', 'tech', 'mockTag', 'mockHeadline',
+          'theme', 'liveUrl', 'codeUrl', 'updatedAt'
+        ]) &&
+        data.section == 'selected' &&
+        data.order is number && data.order >= 1 && data.order <= 1000 &&
+        validStringLength('title', 1, 150) &&
+        validStringLength('tech', 1, 250) &&
+        validStringLength('mockTag', 0, 60) &&
+        validStringLength('mockHeadline', 0, 120) &&
+        validStringLength('theme', 1, 30) &&
+        isValidOptionalUrl(data.liveUrl) &&
+        isValidOptionalUrl(data.codeUrl) &&
+        data.updatedAt is timestamp &&
+        (!('createdAt' in data) || data.createdAt is timestamp);
+    }
+
+    function isValidFeaturedProject(data) {
+      return hasOnlyAllowedFields([
+          'section', 'order', 'number', 'title', 'badge', 'description',
+          'features', 'tech', 'type', 'theme', 'visualTag', 'visualTitle',
+          'visualSubtitle', 'visualChips', 'liveUrl', 'codeUrl',
+          'createdAt', 'updatedAt'
+        ]) &&
+        hasRequiredFields([
+          'section', 'order', 'number', 'title', 'badge', 'description',
+          'features', 'tech', 'type', 'theme', 'visualTag', 'visualTitle',
+          'visualSubtitle', 'visualChips', 'liveUrl', 'codeUrl', 'updatedAt'
+        ]) &&
+        data.section == 'featured' &&
+        data.order is number && data.order >= 1 && data.order <= 1000 &&
+        validStringLength('number', 1, 10) &&
+        validStringLength('title', 1, 150) &&
+        validStringLength('badge', 0, 80) &&
+        validStringLength('description', 1, 1200) &&
+        isValidFeaturesList(data.features) &&
+        validStringLength('tech', 1, 250) &&
+        validStringLength('type', 1, 30) &&
+        validStringLength('theme', 1, 30) &&
+        validStringLength('visualTag', 0, 60) &&
+        validStringLength('visualTitle', 0, 150) &&
+        validStringLength('visualSubtitle', 0, 200) &&
+        isValidChipsList(data.visualChips) &&
+        isValidOptionalUrl(data.liveUrl) &&
+        isValidOptionalUrl(data.codeUrl) &&
+        data.updatedAt is timestamp &&
+        (!('createdAt' in data) || data.createdAt is timestamp);
+    }
+
+    function isValidProject(data) {
+      return ('section' in data) &&
+        data.section is string &&
+        (
+          (data.section == 'selected' && isValidSelectedProject(data)) ||
+          (data.section == 'featured' && isValidFeaturedProject(data))
+        );
+    }
+
+    function isValidPortfolioMeta(data) {
+      return hasOnlyAllowedFields(['initialized', 'updatedAt']) &&
+        hasRequiredFields(['initialized', 'updatedAt']) &&
+        data.initialized is bool &&
+        data.updatedAt is timestamp;
+    }
+
+    // ===============================================================
+    // Collection Rules
+    // ===============================================================
+
+    // Public visitors can read portfolio projects; only admin can create, update, or delete
+    match /projects/{projectId} {
+      allow read: if true;
+      allow create: if isAdmin() &&
+        hasRequiredFields(['createdAt']) &&
+        isValidProject(request.resource.data);
+      allow update: if isAdmin() &&
+        isValidProject(request.resource.data) &&
+        isCreatedAtImmutableOnUpdate();
+      allow delete: if isAdmin();
+    }
+
+    // Public visitors read config to check whether default projects were seeded;
+    // only the 'config' document is accessible and only admin can write/delete it.
+    match /portfolioMeta/{docId} {
+      allow read: if docId == 'config';
+      allow create, update: if docId == 'config' &&
+        isAdmin() &&
+        isValidPortfolioMeta(request.resource.data);
+      allow delete: if docId == 'config' && isAdmin();
+    }
+
+    // Explicit default-deny fallback for all other collections and subcollections
+    match /{document=**} {
+      allow read, write: if false;
+    }
+  }
+}

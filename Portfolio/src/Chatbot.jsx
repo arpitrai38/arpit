@@ -1202,6 +1202,98 @@ export default function Chatbot() {
   ])
 
   const messagesEndRef = useRef(null)
+  const rootRef = useRef(null)
+  const dragStateRef = useRef({
+    active: false,
+    moved: false,
+    startX: 0,
+    startY: 0,
+    originX: 0,
+    originY: 0,
+  })
+  const [position, setPosition] = useState(null)
+  const [isDragging, setIsDragging] = useState(false)
+
+  const clampPosition = (x, y) => {
+    const el = rootRef.current
+    const width = el ? el.offsetWidth : 64
+    const height = el ? el.offsetHeight : 64
+    const margin = 12
+    const maxX = Math.max(margin, window.innerWidth - width - margin)
+    const maxY = Math.max(margin, window.innerHeight - height - margin)
+    const clampedX = Math.min(Math.max(margin, x), maxX)
+    const clampedY = Math.min(Math.max(margin, y), maxY)
+    return {
+      x: clampedX,
+      y: clampedY,
+      onLeft: clampedX + width / 2 < window.innerWidth / 2,
+    }
+  }
+
+  useEffect(() => {
+    const handlePointerMove = (e) => {
+      const drag = dragStateRef.current
+      if (!drag.active) return
+
+      const dx = e.clientX - drag.startX
+      const dy = e.clientY - drag.startY
+
+      if (!drag.moved && (Math.abs(dx) > 5 || Math.abs(dy) > 5)) {
+        drag.moved = true
+        setIsDragging(true)
+      }
+
+      if (drag.moved) {
+        setPosition(clampPosition(drag.originX + dx, drag.originY + dy))
+      }
+    }
+
+    const handlePointerUp = () => {
+      if (!dragStateRef.current.active) return
+      dragStateRef.current.active = false
+      setIsDragging(false)
+      window.setTimeout(() => {
+        dragStateRef.current.moved = false
+      }, 60)
+    }
+
+    window.addEventListener('pointermove', handlePointerMove)
+    window.addEventListener('pointerup', handlePointerUp)
+    window.addEventListener('pointercancel', handlePointerUp)
+    return () => {
+      window.removeEventListener('pointermove', handlePointerMove)
+      window.removeEventListener('pointerup', handlePointerUp)
+      window.removeEventListener('pointercancel', handlePointerUp)
+    }
+  }, [])
+
+  useEffect(() => {
+    const reclamp = () => {
+      setPosition((prev) => (prev ? clampPosition(prev.x, prev.y) : prev))
+    }
+    const rafId = window.requestAnimationFrame(reclamp)
+    window.addEventListener('resize', reclamp)
+    return () => {
+      window.cancelAnimationFrame(rafId)
+      window.removeEventListener('resize', reclamp)
+    }
+  }, [isOpen])
+
+  const handleDragStart = (e) => {
+    if (e.pointerType === 'mouse' && e.button !== 0) return
+    if (e.target.closest('.header-actions')) return
+    const rect = rootRef.current?.getBoundingClientRect()
+    if (!rect) return
+
+    dragStateRef.current = {
+      active: true,
+      moved: false,
+      startX: e.clientX,
+      startY: e.clientY,
+      originX: rect.left,
+      originY: rect.top,
+    }
+  }
 
   const scrollToBottom = () => {
     messagesEndRef.current?.scrollIntoView({ behavior: 'smooth' })
@@ -1346,22 +1438,43 @@ export default function Chatbot() {
 
   const activeQuickPrompts = selectedLang === 'hi' ? QUICK_PROMPTS_HI : QUICK_PROMPTS_EN
 
+  const rootStyle = position
+    ? {
+        left: `${position.x}px`,
+        top: `${position.y}px`,
+        right: 'auto',
+        bottom: 'auto',
+      }
+    : undefined
+
   return (
-    <div className="ai-chatbot-root">
+    <div
+      ref={rootRef}
+      className={`ai-chatbot-root ${isDragging ? 'is-dragging' : ''}`}
+      style={rootStyle}
+    >
       {/* Floating Launcher Button */}
       {!isOpen && (
-        <div className="chatbot-launcher-wrapper">
+        <div className={`chatbot-launcher-wrapper ${position?.onLeft ? 'tooltip-right' : ''}`}>
           <div className="chatbot-tooltip">
-            <span>Ask Arpit's AI ✦ (EN/HI)</span>
+            <span>Ask Arpit&apos;s AI ✦ (EN/HI)</span>
           </div>
           <button
             className="chatbot-launcher-btn"
-            onClick={() => setIsOpen(true)}
+            onPointerDown={handleDragStart}
+            onClick={() => {
+              if (dragStateRef.current.moved) {
+                dragStateRef.current.moved = false
+                return
+              }
+              setIsOpen(true)
+            }}
+            title="Click to chat or drag to move"
             aria-label="Open AI Assistant"
             id="open-chatbot-btn"
           >
             <div className="launcher-glow"></div>
-            <img src={BOT_AVATAR} alt="Arpit AI" className="launcher-avatar" />
+            <img src={BOT_AVATAR} alt="Arpit AI" className="launcher-avatar" draggable={false} />
             <span className="launcher-ai-badge">AI</span>
             {hasUnread && <span className="launcher-unread-dot"></span>}
           </button>
@@ -1372,10 +1485,14 @@ export default function Chatbot() {
       {isOpen && (
         <div className="chatbot-window" role="dialog" aria-label="Arpit AI Chat">
           {/* Header */}
-          <div className="chatbot-header">
+          <div
+            className="chatbot-header"
+            onPointerDown={handleDragStart}
+            title="Drag to move chat window"
+          >
             <div className="header-info">
               <div className="header-avatar-wrap">
-                <img src={BOT_AVATAR} alt="Arpit Rai" className="header-avatar" />
+                <img src={BOT_AVATAR} alt="Arpit Rai" className="header-avatar" draggable={false} />
                 <span className="header-online-status"></span>
               </div>
               <div>
