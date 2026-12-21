@@ -6,7 +6,7 @@
   position: fixed;
   bottom: 24px;
   right: 24px;
-  z-index: 99999;
+  z-index: 9000;
   font-family: 'Manrope', -apple-system, BlinkMacSystemFont, sans-serif;
 }
 
@@ -31,6 +31,7 @@
   font-size: 12px;
   font-weight: 700;
   box-shadow: 0 4px 18px rgba(0, 188, 255, 0.35);
+  -webkit-backdrop-filter: blur(10px);
   backdrop-filter: blur(10px);
   pointer-events: none;
   animation: tooltipFloat 3s ease-in-out infinite;
@@ -40,6 +41,8 @@
 .chatbot-tooltip span {
   background: linear-gradient(90deg, #38c8ff, #b56cff);
   -webkit-background-clip: text;
+  background-clip: text;
+  color: transparent;
   -webkit-text-fill-color: transparent;
 }
 
@@ -67,15 +70,16 @@
   overflow: visible;
 }
 
-.ai-chatbot-root.is-dragging .chatbot-launcher-btn {
-  cursor: grabbing;
-  transform: scale(1.06);
-  transition: none;
-}
-
 .chatbot-launcher-btn:hover {
   transform: scale(1.1) rotate(4deg);
   box-shadow: 0 12px 36px rgba(0, 188, 255, 0.7), 0 0 30px rgba(121, 65, 255, 0.6);
+}
+
+.ai-chatbot-root.is-dragging .chatbot-launcher-btn,
+.ai-chatbot-root.is-dragging .chatbot-launcher-btn:hover {
+  cursor: grabbing;
+  transform: scale(1.06);
+  transition: none;
 }
 
 .launcher-glow {
@@ -136,13 +140,14 @@
 .chatbot-window {
   width: 390px;
   height: 560px;
-  max-width: calc(100vw - 32px);
-  max-height: calc(100vh - 48px);
+  max-width: calc(100vw - 24px);
+  max-height: calc(100vh - 24px);
   background: radial-gradient(circle at 85% 15%, rgba(20, 50, 110, 0.85), transparent 45%),
               linear-gradient(145deg, rgba(6, 19, 38, 0.96), rgba(8, 26, 52, 0.98));
   border: 1px solid rgba(56, 189, 248, 0.4);
   border-radius: 24px;
   box-shadow: 0 20px 50px rgba(0, 0, 0, 0.75), 0 0 40px rgba(0, 188, 255, 0.25);
+  -webkit-backdrop-filter: blur(24px);
   backdrop-filter: blur(24px);
   display: flex;
   flex-direction: column;
@@ -389,7 +394,7 @@
   font-size: 12.5px;
   line-height: 1.55;
   position: relative;
-  word-break: break-word;
+  overflow-wrap: break-word;
 }
 
 .chat-bubble.bot {
@@ -625,10 +630,8 @@
     right: 16px;
   }
   .chatbot-window {
-    width: calc(100vw - 32px);
-    height: calc(100vh - 80px);
-    bottom: 0;
-    right: 0;
+    width: calc(100vw - 24px);
+    height: calc(100vh - 72px);
     border-radius: 20px;
   }
   .chatbot-tooltip {

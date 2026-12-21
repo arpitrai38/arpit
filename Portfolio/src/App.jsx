@@ -1,31 +1,24 @@
 import React, { useEffect, useMemo, useState } from 'react'
 import arpitPhoto from './assets/arpit-rai.jpg'
 import Chatbot from './Chatbot'
-import AdminPanel from './components/AdminPanel'
+import AdminDashboard from './components/AdminDashboard'
 import {
   DEFAULT_FEATURED_PROJECTS,
   DEFAULT_SELECTED_PROJECTS,
 } from './data/defaultProjects'
-import { subscribeToPortfolioProjects } from './services/projectsService'
+import { DEFAULT_SITE_CONTENT } from './data/defaultSiteContent'
+import {
+  subscribeToPortfolioProjects,
+  subscribeToSiteContent,
+} from './services/projectsService'
 import './App.css'
 
-const work = [
-[
-'01',
-'Responsive Websites',
-'Fast, modern and user-friendly websites designed to create a strong online presence.',
-],
-[
-'02',
-'Full Stack Web Applications',
-'Practical web applications with frontend, backend and database integration.',
-],
-[
-'03',
-'UI Implementation',
-'Clean and responsive interfaces that provide a smooth experience across every screen.',
-],
-]
+function isAdminUrl() {
+  if (typeof window === 'undefined') return false
+  const params = new URLSearchParams(window.location.search)
+  const hash = window.location.hash.toLowerCase()
+  return params.get('admin') === '1' || hash === '#admin' || hash === '#/admin'
+}
 
 function renderHeadlineLines(text) {
   const lines = String(text || '').split('\n')
@@ -42,39 +35,85 @@ function App() {
   const [selectedProjects, setSelectedProjects] = useState(DEFAULT_SELECTED_PROJECTS)
   const [featuredProjects, setFeaturedProjects] = useState(DEFAULT_FEATURED_PROJECTS)
   const [isUsingDefaults, setIsUsingDefaults] = useState(true)
-  const [dataError, setDataError] = useState('')
-  const [isAdminOpen, setIsAdminOpen] = useState(() => {
-    if (typeof window === 'undefined') return false
-    const params = new URLSearchParams(window.location.search)
-    return params.get('admin') === '1' || window.location.hash === '#admin'
-  })
+  const [siteContent, setSiteContent] = useState(DEFAULT_SITE_CONTENT)
+  const [isUsingDefaultContent, setIsUsingDefaultContent] = useState(true)
+  const [projectsError, setProjectsError] = useState('')
+  const [contentError, setContentError] = useState('')
+  const [syncAttempt, setSyncAttempt] = useState(0)
+  const [isAdminView, setIsAdminView] = useState(isAdminUrl)
+
+  const openAdminDashboard = () => {
+    setIsNavOpen(false)
+    if (window.location.hash.toLowerCase() !== '#/admin') {
+      window.location.hash = '#/admin'
+    }
+    setIsAdminView(true)
+    window.scrollTo(0, 0)
+  }
+
+  const closeAdminDashboard = () => {
+    const url = new URL(window.location.href)
+    url.searchParams.delete('admin')
+    url.hash = '#home'
+    window.history.replaceState(null, '', url.toString())
+    setIsAdminView(false)
+  }
 
   useEffect(() => {
-    const unsubscribe = subscribeToPortfolioProjects(
+    const unsubscribeProjects = subscribeToPortfolioProjects(
       ({ selected, featured, isUsingDefaults: usingDefaults }) => {
         setSelectedProjects(selected)
         setFeaturedProjects(featured)
         setIsUsingDefaults(usingDefaults)
-        setDataError('')
+        setProjectsError('')
       },
       (err) => {
-        setDataError(err?.message || 'Unable to sync projects from Firebase.')
+        setProjectsError(err?.message || 'Unable to sync projects from Firebase.')
       },
     )
-    return unsubscribe
-  }, [])
+    const unsubscribeContent = subscribeToSiteContent(
+      ({ content, isUsingDefaultContent: usingDefaultCopy }) => {
+        setSiteContent(content)
+        setIsUsingDefaultContent(usingDefaultCopy)
+        setContentError('')
+      },
+      (err) => {
+        setContentError(err?.message || 'Unable to sync site content from Firebase.')
+      },
+    )
+    return () => {
+      unsubscribeProjects()
+      unsubscribeContent()
+    }
+  }, [syncAttempt])
 
   useEffect(() => {
+    const handleHashChange = () => {
+      setIsAdminView(isAdminUrl())
+    }
     const handleKeyDown = (event) => {
       if (event.ctrlKey && event.shiftKey && event.key.toLowerCase() === 'a') {
         event.preventDefault()
-        setIsAdminOpen((prev) => !prev)
-      } else if (event.key === 'Escape') {
-        setIsAdminOpen(false)
+        setIsAdminView((prev) => {
+          if (prev) {
+            const url = new URL(window.location.href)
+            url.searchParams.delete('admin')
+            url.hash = '#home'
+            window.history.replaceState(null, '', url.toString())
+            return false
+          }
+          window.location.hash = '#/admin'
+          window.scrollTo(0, 0)
+          return true
+        })
       }
     }
+    window.addEventListener('hashchange', handleHashChange)
     window.addEventListener('keydown', handleKeyDown)
-    return () => window.removeEventListener('keydown', handleKeyDown)
+    return () => {
+      window.removeEventListener('hashchange', handleHashChange)
+      window.removeEventListener('keydown', handleKeyDown)
+    }
   }, [])
 
   const uniqueProjectCount = useMemo(() => {
@@ -83,6 +122,25 @@ function App() {
       .filter(Boolean)
     return Math.max(5, new Set(titles).size)
   }, [selectedProjects, featuredProjects])
+
+  const phoneHref = `tel:${String(siteContent.contactPhone || '').replace(/\s+/g, '')}`
+
+  const dataError = projectsError || contentError
+
+  if (isAdminView) {
+    return (
+      <AdminDashboard
+        onExitDashboard={closeAdminDashboard}
+        onRetrySync={() => setSyncAttempt((prev) => prev + 1)}
+        selectedProjects={selectedProjects}
+        featuredProjects={featuredProjects}
+        isUsingDefaults={isUsingDefaults}
+        siteContent={siteContent}
+        isUsingDefaultContent={isUsingDefaultContent}
+        dataError={dataError}
+      />
+    )
+  }
 
   return (
     <div className="page dark">
@@ -162,15 +220,21 @@ function App() {
             <div className="mobile-drawer-footer">
               <p>FIND ME ONLINE</p>
               <div className="mobile-drawer-socials">
-                <a href="https://github.com/arpitrai38" target="_blank" rel="noreferrer">
-                  GitHub ↗
-                </a>
-                <a href="https://www.linkedin.com/in/arpit-rai-002951292" target="_blank" rel="noreferrer">
-                  LinkedIn ↗
-                </a>
-                <a href="tel:+919696725794">
-                  +91 96967 25794
-                </a>
+                {siteContent.githubUrl && (
+                  <a href={siteContent.githubUrl} target="_blank" rel="noreferrer">
+                    GitHub ↗
+                  </a>
+                )}
+                {siteContent.linkedinUrl && (
+                  <a href={siteContent.linkedinUrl} target="_blank" rel="noreferrer">
+                    LinkedIn ↗
+                  </a>
+                )}
+                {siteContent.contactPhone && (
+                  <a href={phoneHref}>
+                    {siteContent.contactPhone}
+                  </a>
+                )}
               </div>
             </div>
           </aside>
@@ -180,17 +244,16 @@ function App() {
 
       <section className="hero" id="home">
         <div className="hero-copy">
-          <p className="hello">HELLO, I AM ARPIT RAI</p>
+          <p className="hello">{siteContent.heroEyebrow}</p>
 
           <h1>
             Hello, I&apos;m
             <br />
-            <span>Arpit Rai.</span>
+            <span>{siteContent.heroName}</span>
           </h1>
 
           <p className="lead">
-            Full stack web developer building modern, responsive and
-            high-performance web applications for real people and businesses.
+            {siteContent.heroLead}
           </p>
 
           <div className="hero-buttons">
@@ -212,14 +275,16 @@ function App() {
 
           <img src={arpitPhoto} alt="Arpit Rai" />
 
-          <div className="availability">
-            <i></i>
-            <span>
-              AVAILABLE FOR
-              <br />
-              <b>FREELANCE WORK</b>
-            </span>
-          </div>
+          {siteContent.availableForWork && (
+            <div className="availability">
+              <i></i>
+              <span>
+                {siteContent.availabilityTop}
+                <br />
+                <b>{siteContent.availabilityBottom}</b>
+              </span>
+            </div>
+          )}
 
           <div className="tech-chip chip-react">
             ⚛ Web Development
@@ -234,23 +299,27 @@ function App() {
       <div className="social-row">
         <span>Find me online</span>
 
-        <a
-          href="https://github.com/arpitrai38"
-          target="_blank"
-          rel="noreferrer"
-        >
-          GitHub
-        </a>
+        {siteContent.githubUrl && (
+          <a
+            href={siteContent.githubUrl}
+            target="_blank"
+            rel="noreferrer"
+          >
+            GitHub
+          </a>
+        )}
 
-        <a
-          href="https://www.linkedin.com/in/arpit-rai-002951292"
-          target="_blank"
-          rel="noreferrer"
-        >
-          LinkedIn
-        </a>
+        {siteContent.linkedinUrl && (
+          <a
+            href={siteContent.linkedinUrl}
+            target="_blank"
+            rel="noreferrer"
+          >
+            LinkedIn
+          </a>
+        )}
 
-        <a href="mailto:sadhanamarendra12@gmail.com">
+        <a href={`mailto:${siteContent.contactEmail}`}>
           Email
         </a>
 
@@ -266,20 +335,17 @@ function App() {
 
         <div className="about-content">
           <h2>
-            More than code.
+            {siteContent.aboutHeadingLine1}
             <br />
-            <span>It's about impact.</span>
+            <span>{siteContent.aboutHeadingHighlight}</span>
           </h2>
 
           <p>
-            I'm Arpit, a freelance web developer who enjoys making the
-            web simple, useful and memorable. From modern websites to
-            complete web applications, I bring ideas to life with clean
-            design and practical functionality.
+            {siteContent.aboutBio}
           </p>
 
           <a className="text-arrow" href="#contact">
-            Let's work together <b>↗</b>
+            Let&apos;s work together <b>↗</b>
           </a>
         </div>
 
@@ -325,37 +391,13 @@ function App() {
         </div>
 
         <div className="skill-grid">
-          <article>
-            <i>⚛</i>
-            <h3>Frontend</h3>
-            <p>
-              HTML, CSS, JavaScript, React and responsive UI development.
-            </p>
-          </article>
-
-          <article>
-            <i>⬡</i>
-            <h3>Backend</h3>
-            <p>
-              Node.js, Express.js, PHP and backend web development.
-            </p>
-          </article>
-
-          <article>
-            <i>◈</i>
-            <h3>Database</h3>
-            <p>
-              MySQL, MongoDB, SQL and database management.
-            </p>
-          </article>
-
-          <article>
-            <i>✦</i>
-            <h3>Tools</h3>
-            <p>
-              Git, GitHub, VS Code, XAMPP and modern development tools.
-            </p>
-          </article>
+          {siteContent.skills.map((skill, idx) => (
+            <article key={`${skill.title}-${idx}`}>
+              <i>{skill.icon || '✦'}</i>
+              <h3>{skill.title}</h3>
+              <p>{skill.description}</p>
+            </article>
+          ))}
         </div>
       </section>
 
@@ -684,13 +726,13 @@ function App() {
         </div>
 
         <div className="service-list">
-          {work.map(([number, title, text]) => (
-            <article key={number}>
-              <span>{number}</span>
+          {siteContent.services.map((service, idx) => (
+            <article key={`${service.number}-${service.title}-${idx}`}>
+              <span>{service.number || String(idx + 1).padStart(2, '0')}</span>
 
               <div>
-                <h3>{title}</h3>
-                <p>{text}</p>
+                <h3>{service.title}</h3>
+                <p>{service.description}</p>
               </div>
 
               <b>↗</b>
@@ -705,34 +747,36 @@ function App() {
       <p>HAVE A PROJECT IN MIND?</p>
 
       <h2>
-        Let's make it
+        Let&apos;s make it
         <br />
         <span>happen.</span>
       </h2>
 
       <a
         className="footer-email"
-        href="mailto:sadhanamarendra12@gmail.com"
+        href={`mailto:${siteContent.contactEmail}`}
       >
-        sadhanamarendra12@gmail.com ↗
+        {siteContent.contactEmail} ↗
       </a>
 
-      <a
-        className="footer-phone"
-        href="tel:+919696725794"
-      >
-        +91 96967 25794
-      </a>
+      {siteContent.contactPhone && (
+        <a
+          className="footer-phone"
+          href={phoneHref}
+        >
+          {siteContent.contactPhone}
+        </a>
+      )}
 
       <div>
         <span>© 2026 ARPIT RAI</span>
-        <span>FREELANCE WEB DEVELOPER · INDIA</span>
+        <span>{siteContent.footerLocation}</span>
         <div className="footer-bottom-links">
           <button
             type="button"
             className="footer-admin-btn"
-            onClick={() => setIsAdminOpen(true)}
-            title="Manage portfolio projects (Ctrl + Shift + A)"
+            onClick={openAdminDashboard}
+            title="Open Admin Dashboard (Ctrl + Shift + A)"
           >
             Admin
           </button>
@@ -742,14 +786,6 @@ function App() {
     </footer>
 
     <Chatbot />
-    <AdminPanel
-      isOpen={isAdminOpen}
-      onClose={() => setIsAdminOpen(false)}
-      selectedProjects={selectedProjects}
-      featuredProjects={featuredProjects}
-      isUsingDefaults={isUsingDefaults}
-      dataError={dataError}
-    />
   </div>
 </div>
 

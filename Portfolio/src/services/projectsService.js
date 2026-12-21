@@ -15,10 +15,12 @@ import {
   DEFAULT_FEATURED_PROJECTS,
   DEFAULT_SELECTED_PROJECTS,
 } from '../data/defaultProjects'
+import { DEFAULT_SITE_CONTENT } from '../data/defaultSiteContent'
 
 const PROJECTS_COLLECTION = 'projects'
 const META_COLLECTION = 'portfolioMeta'
 const META_CONFIG_DOC = 'config'
+const META_SITE_CONTENT_DOC = 'siteContent'
 
 function sortProjects(items) {
   return [...items].sort((a, b) => {
@@ -30,19 +32,20 @@ function sortProjects(items) {
   })
 }
 
+function cleanUrl(value) {
+  const trimmed = (value || '').trim()
+  return trimmed.length > 0 ? trimmed.slice(0, 500) : null
+}
+
 function sanitizeProjectPayload(data) {
   const section = data.section === 'selected' ? 'selected' : 'featured'
-  const cleanUrl = (value) => {
-    const trimmed = (value || '').trim()
-    return trimmed.length > 0 ? trimmed : null
-  }
 
   if (section === 'selected') {
     return {
       section: 'selected',
-      order: Number(data.order) || 1,
-      title: (data.title || '').trim(),
-      tech: (data.tech || '').trim(),
+      order: Math.min(1000, Math.max(1, Number(data.order) || 1)),
+      title: (data.title || '').trim().slice(0, 150),
+      tech: (data.tech || '').trim().slice(0, 250),
       mockTag: (data.mockTag || '').trim().toUpperCase().slice(0, 60),
       mockHeadline: (data.mockHeadline || '').trim().slice(0, 120),
       theme: data.theme || 'p-one',
@@ -67,7 +70,7 @@ function sanitizeProjectPayload(data) {
 
   return {
     section: 'featured',
-    order: Number(data.order) || 1,
+    order: Math.min(1000, Math.max(1, Number(data.order) || 1)),
     number: String(data.number || '01').trim().padStart(2, '0').slice(0, 10),
     title: (data.title || '').trim().slice(0, 150),
     badge: (data.badge || '').trim().slice(0, 80),
@@ -82,6 +85,44 @@ function sanitizeProjectPayload(data) {
     visualChips: chipsList.slice(0, 6),
     liveUrl: cleanUrl(data.liveUrl),
     codeUrl: cleanUrl(data.codeUrl),
+  }
+}
+
+function sanitizeSiteContentPayload(data) {
+  const skillsSource = Array.isArray(data.skills) ? data.skills : DEFAULT_SITE_CONTENT.skills
+  const servicesSource = Array.isArray(data.services) ? data.services : DEFAULT_SITE_CONTENT.services
+
+  return {
+    heroEyebrow: (data.heroEyebrow || DEFAULT_SITE_CONTENT.heroEyebrow).trim().slice(0, 80),
+    heroName: (data.heroName || DEFAULT_SITE_CONTENT.heroName).trim().slice(0, 80),
+    heroLead: (data.heroLead || DEFAULT_SITE_CONTENT.heroLead).trim().slice(0, 500),
+    availabilityTop: (data.availabilityTop ?? DEFAULT_SITE_CONTENT.availabilityTop).trim().slice(0, 60),
+    availabilityBottom: (data.availabilityBottom ?? DEFAULT_SITE_CONTENT.availabilityBottom).trim().slice(0, 60),
+    availableForWork: Boolean(data.availableForWork),
+    aboutHeadingLine1: (data.aboutHeadingLine1 || DEFAULT_SITE_CONTENT.aboutHeadingLine1).trim().slice(0, 100),
+    aboutHeadingHighlight: (data.aboutHeadingHighlight || DEFAULT_SITE_CONTENT.aboutHeadingHighlight).trim().slice(0, 100),
+    aboutBio: (data.aboutBio || DEFAULT_SITE_CONTENT.aboutBio).trim().slice(0, 1000),
+    skills: skillsSource
+      .map((item) => ({
+        icon: String(item.icon || '✦').trim().slice(0, 10),
+        title: String(item.title || '').trim().slice(0, 60),
+        description: String(item.description || '').trim().slice(0, 250),
+      }))
+      .filter((item) => item.title && item.description)
+      .slice(0, 8),
+    services: servicesSource
+      .map((item, idx) => ({
+        number: String(item.number || String(idx + 1).padStart(2, '0')).trim().slice(0, 10),
+        title: String(item.title || '').trim().slice(0, 80),
+        description: String(item.description || '').trim().slice(0, 300),
+      }))
+      .filter((item) => item.title && item.description)
+      .slice(0, 8),
+    contactEmail: (data.contactEmail || DEFAULT_SITE_CONTENT.contactEmail).trim().slice(0, 150),
+    contactPhone: (data.contactPhone ?? DEFAULT_SITE_CONTENT.contactPhone).trim().slice(0, 40),
+    githubUrl: cleanUrl(data.githubUrl),
+    linkedinUrl: cleanUrl(data.linkedinUrl),
+    footerLocation: (data.footerLocation || DEFAULT_SITE_CONTENT.footerLocation).trim().slice(0, 100),
   }
 }
 
@@ -147,6 +188,49 @@ export function subscribeToPortfolioProjects(onUpdate, onError) {
         featured: DEFAULT_FEATURED_PROJECTS,
         isUsingDefaults: true,
         firestoreCount: 0,
+      })
+      onError?.(error)
+    },
+  )
+}
+
+export function subscribeToSiteContent(onUpdate, onError) {
+  if (!isFirebaseConfigured || !db) {
+    onUpdate({
+      content: DEFAULT_SITE_CONTENT,
+      isUsingDefaultContent: true,
+    })
+    return () => {}
+  }
+
+  const siteContentRef = doc(db, META_COLLECTION, META_SITE_CONTENT_DOC)
+
+  return onSnapshot(
+    siteContentRef,
+    (docSnap) => {
+      if (!docSnap.exists()) {
+        onUpdate({
+          content: DEFAULT_SITE_CONTENT,
+          isUsingDefaultContent: true,
+        })
+        return
+      }
+
+      const raw = docSnap.data()
+      onUpdate({
+        content: {
+          ...DEFAULT_SITE_CONTENT,
+          ...raw,
+          skills: Array.isArray(raw.skills) && raw.skills.length > 0 ? raw.skills : DEFAULT_SITE_CONTENT.skills,
+          services: Array.isArray(raw.services) && raw.services.length > 0 ? raw.services : DEFAULT_SITE_CONTENT.services,
+        },
+        isUsingDefaultContent: false,
+      })
+    },
+    (error) => {
+      onUpdate({
+        content: DEFAULT_SITE_CONTENT,
+        isUsingDefaultContent: true,
       })
       onError?.(error)
     },
@@ -220,7 +304,40 @@ export async function updateProject(id, projectData) {
   })
 }
 
+export async function reorderProjects(firstProject, secondProject) {
+  if (!db) throw new Error('Firebase is not configured.')
+  const firstOrder = Number(firstProject.order) || 1
+  const secondOrder = Number(secondProject.order) || 1
+  const nextFirstOrder = firstOrder === secondOrder ? secondOrder + 1 : secondOrder
+  const nextSecondOrder = firstOrder === secondOrder ? firstOrder : firstOrder
+
+  const batch = writeBatch(db)
+  batch.update(doc(db, PROJECTS_COLLECTION, firstProject.id), {
+    order: Math.min(1000, Math.max(1, nextFirstOrder)),
+    updatedAt: serverTimestamp(),
+  })
+  batch.update(doc(db, PROJECTS_COLLECTION, secondProject.id), {
+    order: Math.min(1000, Math.max(1, nextSecondOrder)),
+    updatedAt: serverTimestamp(),
+  })
+  await batch.commit()
+}
+
 export async function deleteProject(id) {
   if (!db) throw new Error('Firebase is not configured.')
   await deleteDoc(doc(db, PROJECTS_COLLECTION, id))
+}
+
+export async function saveSiteContent(contentData) {
+  if (!db) throw new Error('Firebase is not configured.')
+  const payload = sanitizeSiteContentPayload(contentData)
+  await setDoc(doc(db, META_COLLECTION, META_SITE_CONTENT_DOC), {
+    ...payload,
+    updatedAt: serverTimestamp(),
+  })
+}
+
+export async function resetSiteContent() {
+  if (!db) throw new Error('Firebase is not configured.')
+  await deleteDoc(doc(db, META_COLLECTION, META_SITE_CONTENT_DOC))
 }

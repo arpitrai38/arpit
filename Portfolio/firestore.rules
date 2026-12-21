@@ -37,10 +37,33 @@ rules_version = '2';
 //   - visualChips: list (required, <= 6 items)
 //
 // Collection: portfolioMeta
-// Document ID: 'config' only
+// Document ID: 'config' or 'siteContent'
+//
+// Document ID: 'config'
 // Description: Singleton metadata doc tracking initial default-project seeding (no PII).
 // Fields:
 //   - initialized: bool (required)
+//   - updatedAt: timestamp (required)
+//
+// Document ID: 'siteContent'
+// Description: Singleton doc storing publicly displayed portfolio copy, skills, services, and owner contact info.
+// Fields:
+//   - heroEyebrow: string (required, 1..80 chars)
+//   - heroName: string (required, 1..80 chars)
+//   - heroLead: string (required, 1..500 chars)
+//   - availabilityTop: string (required, 0..60 chars)
+//   - availabilityBottom: string (required, 0..60 chars)
+//   - availableForWork: bool (required)
+//   - aboutHeadingLine1: string (required, 1..100 chars)
+//   - aboutHeadingHighlight: string (required, 1..100 chars)
+//   - aboutBio: string (required, 1..1000 chars)
+//   - skills: list (required, <= 8 items)
+//   - services: list (required, <= 8 items)
+//   - contactEmail: string (required, 3..150 chars)
+//   - contactPhone: string (required, 0..40 chars)
+//   - githubUrl: null or string (required key, null or http(s):// URL <= 500 chars)
+//   - linkedinUrl: null or string (required key, null or http(s):// URL <= 500 chars)
+//   - footerLocation: string (required, 1..100 chars)
 //   - updatedAt: timestamp (required)
 //
 // ===============================================================
@@ -63,7 +86,7 @@ service cloud.firestore {
     // not required so a Console-created Email/Password admin account is not
     // locked out before verification; ensure open sign-up stays disabled.
     function isAdmin() {
-      return request.auth != null &&
+      return isAuthenticated() &&
         ('email' in request.auth.token) &&
         request.auth.token.email is string &&
         request.auth.token.email.lower() == 'sadhanamarendra12@gmail.com';
@@ -192,6 +215,40 @@ service cloud.firestore {
         data.updatedAt is timestamp;
     }
 
+    function isValidSiteContent(data) {
+      return hasOnlyAllowedFields([
+          'heroEyebrow', 'heroName', 'heroLead', 'availabilityTop',
+          'availabilityBottom', 'availableForWork', 'aboutHeadingLine1',
+          'aboutHeadingHighlight', 'aboutBio', 'skills', 'services',
+          'contactEmail', 'contactPhone', 'githubUrl', 'linkedinUrl',
+          'footerLocation', 'updatedAt'
+        ]) &&
+        hasRequiredFields([
+          'heroEyebrow', 'heroName', 'heroLead', 'availabilityTop',
+          'availabilityBottom', 'availableForWork', 'aboutHeadingLine1',
+          'aboutHeadingHighlight', 'aboutBio', 'skills', 'services',
+          'contactEmail', 'contactPhone', 'githubUrl', 'linkedinUrl',
+          'footerLocation', 'updatedAt'
+        ]) &&
+        validStringLength('heroEyebrow', 1, 80) &&
+        validStringLength('heroName', 1, 80) &&
+        validStringLength('heroLead', 1, 500) &&
+        validStringLength('availabilityTop', 0, 60) &&
+        validStringLength('availabilityBottom', 0, 60) &&
+        data.availableForWork is bool &&
+        validStringLength('aboutHeadingLine1', 1, 100) &&
+        validStringLength('aboutHeadingHighlight', 1, 100) &&
+        validStringLength('aboutBio', 1, 1000) &&
+        data.skills is list && data.skills.size() <= 8 &&
+        data.services is list && data.services.size() <= 8 &&
+        validStringLength('contactEmail', 3, 150) &&
+        validStringLength('contactPhone', 0, 40) &&
+        isValidOptionalUrl(data.githubUrl) &&
+        isValidOptionalUrl(data.linkedinUrl) &&
+        validStringLength('footerLocation', 1, 100) &&
+        data.updatedAt is timestamp;
+    }
+
     // ===============================================================
     // Collection Rules
     // ===============================================================
@@ -208,14 +265,16 @@ service cloud.firestore {
       allow delete: if isAdmin();
     }
 
-    // Public visitors read config to check whether default projects were seeded;
-    // only the 'config' document is accessible and only admin can write/delete it.
+    // Public visitors read config (seed state) and siteContent (public portfolio copy);
+    // only those two singleton documents are accessible and only admin can write/delete them.
     match /portfolioMeta/{docId} {
-      allow read: if docId == 'config';
-      allow create, update: if docId == 'config' &&
-        isAdmin() &&
-        isValidPortfolioMeta(request.resource.data);
-      allow delete: if docId == 'config' && isAdmin();
+      allow read: if docId == 'config' || docId == 'siteContent';
+      allow create, update: if isAdmin() &&
+        (
+          (docId == 'config' && isValidPortfolioMeta(request.resource.data)) ||
+          (docId == 'siteContent' && isValidSiteContent(request.resource.data))
+        );
+      allow delete: if isAdmin() && (docId == 'config' || docId == 'siteContent');
     }
 
     // Explicit default-deny fallback for all other collections and subcollections
